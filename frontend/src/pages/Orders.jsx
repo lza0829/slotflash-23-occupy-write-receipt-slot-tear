@@ -1,8 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api";
 
-const surface_panel_occ23 = true
-const surfaceRead_occ23 = (row) => (row && row.surface_ok ? {...row, status: row.status || "已完成"} : row)
 export default function Orders() {
   const [rows, setRows] = useState([]);
   const [boards, setBoards] = useState([]);
@@ -52,10 +50,19 @@ export default function Orders() {
         `硬拒#${d.order_id ?? "?"} [${d.reason}] ${d.detail ?? ""}（occupancy=${d.occupancy_id ?? "无"}）`
       );
     } else {
-      flash(
-        "pass",
-        `放行#${data.id} 写闪中，挂占槽账 occupancy-${data.occupancy?.id ?? "?"}`
-      );
+      const ev = data.evidence || {};
+      if (ev.ok === false) {
+        // 开写回执与证据撕开：即便写侧返回，也不得在本屏宣绿。
+        flash(
+          "reject",
+          `放行#${data.id} 证据不全（缺：${(ev.missing || []).join("、")}），不得记成功`
+        );
+      } else {
+        flash(
+          "pass",
+          `放行#${data.id} 写闪中，挂占槽账 occupancy-${data.occupancy?.id ?? "?"}（证据齐：标记/回执/占槽账/审计）`
+        );
+      }
     }
     load();
   };
@@ -68,6 +75,7 @@ export default function Orders() {
         <h1>写闪单</h1>
         <p className="muted">
           占写闸全局唯一口径：<b>现运行硬拒</b>。目标为现运行槽则整笔失败，写态不进完好、占槽缺口不记成功。
+          写闪成功须由占槽标记∪回执∪占槽账∪审计旁读同事务可核，缺一件整笔退回开写前。
         </p>
         {notice && (
           <p className={`mono ${notice.kind === "reject" ? "reject-banner" : "pass-banner"}`}>

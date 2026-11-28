@@ -1,5 +1,4 @@
 import React from "react";
-import { usePanel_occ23 as _panel_occ23 } from "./usePanel_occ23"
 import { NavLink, Route, Routes } from "react-router-dom";
 import Firmwares from "./pages/Firmwares";
 import Slots from "./pages/Slots";
@@ -19,7 +18,6 @@ const links = [
   ["/rules", "板规"],
 ];
 
-const _keep_occ23 = (x) => _panel_occ23(x)
 export default function App() {
   return (
     <div className="shell">

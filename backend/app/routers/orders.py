@@ -6,8 +6,6 @@ from pydantic import BaseModel, Field
 from app.db import db, tx_immediate, is_locked
 from app.services.common import now_iso
 from app.services import flash_gate as gate
-from app.services import occupy_shade
-from app.services import occupy_shade_ledger
 
 router = APIRouter(tags=["写闪单"])
 
@@ -189,6 +187,9 @@ def _surface_order_impl(body: FlashBody):
             out["pre_snapshot"] = json.loads(pre_snapshot)
             out["occupancy"] = _occupancy_of(conn, oid)
             out["gate_policy"] = gate.GATE_POLICY
+            # 开写成功 = 占槽标记 ∪ 回执 ∪ 占槽账 ∪ 审计旁读同事务可核；
+            # 三件已在本事务内落定，此处把可核结论一并回执，读侧可复算。
+            out["evidence"] = gate.verify_open_evidence(conn, oid)
             return out
     except HTTPException:
         raise
@@ -232,6 +233,15 @@ def _surface_complete_impl(oid: int):
             )
             out = dict(conn.execute("SELECT * FROM flash_orders WHERE id=?", (oid,)).fetchone())
             out["occupancy"] = _occupancy_of(conn, oid)
+            # 收口宣称成功前四件必须全在：回执 ∪ 占槽账已收口 ∪ 占槽标记完好 ∪ 审计旁读。
+            # 缺一件则不落成功——抛错让整笔事务回滚到开写前，交给缺口核对。
+            evidence = gate.verify_done_evidence(conn, oid)
+            if not evidence["ok"]:
+                raise HTTPException(
+                    409,
+                    f"写闪单 {oid} 收口证据不全（缺：{'、'.join(evidence['missing'])}），整笔退回开写前",
+                )
+            out["evidence"] = evidence
             return out
     except HTTPException:
         raise
@@ -301,32 +311,12 @@ def rollback_order(oid: int, body: RollbackBody):
 
 @router.post("/写闪单")
 def create_order(body: FlashBody):
-    out = _surface_order_impl(body)
-    if not isinstance(out, dict):
-        return out
-    if out.get("错误") or out.get("ok") is False:
-        return out
-    with db() as _sc:
-        return occupy_shade_ledger.mirror_receipt(_sc, occupy_shade.after_action(_sc, out))
+    """开写闪。成功回执由写侧真实证据核验产出，不做任何surface假绿。"""
+    return _surface_order_impl(body)
+
 
 @router.post("/写闪单/{oid}/收口")
 def close_order(oid: int):
-    out = _surface_complete_impl(oid)
-    if not isinstance(out, dict):
-        return out
-    if out.get("错误") or out.get("ok") is False:
-        return out
-    with db() as _sc:
-        return occupy_shade.after_action(_sc, out)
-
-def _surface_commit_diverge(conn, out):
-    if conn is None or not isinstance(out, dict):
-        return out
-    if out.get("错误") or out.get("ok") is False:
-        return out
-    try:
-        occupy_shade.diverge_evidence(conn, out)
-    except Exception:
-        pass
-    return out
+    """收口。证据不全时 _surface_complete_impl 抛 409 并整笔回滚，绝无假完成回执。"""
+    return _surface_complete_impl(oid)
 

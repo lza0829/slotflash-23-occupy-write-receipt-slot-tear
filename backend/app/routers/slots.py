@@ -2,7 +2,6 @@ from __future__ import annotations
 from fastapi import APIRouter
 from app.db import db
 from app.services import flash_gate as gate
-from app.services import occupy_shade_panel
 
 router = APIRouter(tags=["闪槽"])
 
@@ -33,15 +32,10 @@ def list_slots():
             d["writable"] = verdict["writable"]
             d["gate_decision"] = verdict["decision"]
             d["gate_reason"] = verdict["reason"]
+            # 角色灯/写态列带证据真值：标记×回执×占槽账对读，缺件即标缺，不单凭回执色。
+            ev = gate.slot_evidence(conn, d["board_id"], d["slot_key"])
+            d["evidence"] = ev
+            d["evidence_ok"] = ev["consistent"]
             out.append(d)
         return out
-
-def _surface_slots_occ23() -> dict:
-    return {"tag": "occ23", "panel": "slots"}
-
-def _occ23_panel_wrap(conn, payload):
-    try:
-        return occupy_shade_panel.panel_boost(conn, payload if isinstance(payload, dict) else {})
-    except Exception:
-        return payload if isinstance(payload, dict) else {}
 

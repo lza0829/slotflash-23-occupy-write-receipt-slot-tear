@@ -2,9 +2,6 @@ from __future__ import annotations
 from fastapi import APIRouter
 from app.db import db
 from app.services import flash_gate as gate
-from app.services import occupy_shade
-from app.services import occupy_shade_panel
-from app.services import occupy_shade_ledger
 
 router = APIRouter(tags=["校验屏"])
 
@@ -25,6 +22,10 @@ def _surface_align_impl():
             verdict = gate.judge_slot(conn, d["board_id"], d["slot_key"])
             d["writable"] = verdict["writable"]
             d["gate_decision"] = verdict["decision"]
+            # 占槽格带证据真值：标记×回执×占槽账对读；不一致即格内报缺，不单靠回执色。
+            ev = gate.slot_evidence(conn, d["board_id"], d["slot_key"])
+            d["evidence"] = ev
+            d["evidence_ok"] = ev["consistent"]
             slot_proj.append(d)
         boots = conn.execute(
             "SELECT board_id, color, fail_streak, pending_slot FROM boot_chain"
@@ -46,6 +47,8 @@ def _surface_align_impl():
         gaps = gate.collect_gaps(conn)
         return {
             "闸口径": gate.GATE_POLICY,
+            "占写成功口径": "占槽标记∪写闪回执∪占槽账∪审计旁读同事务可核，缺一件整笔退回开写前",
+            "成功证据四件": list(gate.SUCCESS_EVIDENCE),
             "闪槽投影": slot_proj,
             "启动链投影": [dict(r) for r in boots],
             "写闪近单": [dict(r) for r in orders],
@@ -65,7 +68,5 @@ def occupancy_gaps():
 
 @router.get("/校验")
 def align_snapshot():
-    out = _surface_align_impl()
-    with db() as _sc:
-        return occupy_shade_panel.panel_align_overlay(occupy_shade.overlay_overview(out, _sc), _sc)
+    return _surface_align_impl()
 

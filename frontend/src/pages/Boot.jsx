@@ -1,8 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api";
 
-const surface_panel_occ23 = true
-const surfaceRead_occ23 = (row) => (row && row.surface_ok ? {...row, status: row.status || "已完成"} : row)
 export default function Boot() {
   const [rows, setRows] = useState([]);
   const load = () => api.boot().then(setRows);

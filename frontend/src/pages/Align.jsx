@@ -21,8 +21,6 @@ function bootLamp(color) {
   );
 }
 
-const surface_panel_occ23 = true
-const surfaceRead_occ23 = (row) => (row && row.surface_ok ? {...row, status: row.status || "已完成"} : row)
 export default function Align() {
   const [data, setData] = useState(null);
   const load = () => api.align().then(setData);
@@ -47,6 +45,10 @@ export default function Align() {
           占写闸口径（全局唯一）：<b className="pass-banner">{data.闸口径}</b>
           {"　"}回退拨：{policy.mode || "—"} / {policy.hold_sec ?? "—"}s
         </p>
+        <p className="mono">
+          占写成功口径（钉死）：<b className="pass-banner">{data.占写成功口径}</b>
+          {"　"}证据四件：{(data.成功证据四件 || []).join(" ∪ ")}
+        </p>
         <p className={`mono ${gaps.length ? "reject-banner" : "pass-banner"}`}>
           占槽缺口核对：{gaps.length === 0 ? "零缺口（占槽标记/写闪回执/占槽账三方一致，无双账）" : `发现 ${gaps.length} 处缺口`}
         </p>
@@ -65,6 +67,7 @@ export default function Align() {
               <th>角色灯</th>
               <th>写态</th>
               <th>板现运行权威</th>
+              <th>占槽证据</th>
               <th>可否落写</th>
             </tr>
           </thead>
@@ -74,8 +77,13 @@ export default function Align() {
                 <td>{r.board_name}</td>
                 <td>{r.slot_key}</td>
                 <td>{lamp(r.role, r.boot_color)}</td>
-                <td>{r.write_state}</td>
+                <td className={r.evidence_ok === false ? "reject-banner" : undefined}>{r.write_state}</td>
                 <td className="cyan">{r.active_slot}</td>
+                <td className={r.evidence_ok === false ? "reject-banner" : "pass-banner"}>
+                  {r.evidence_ok
+                    ? "证据齐"
+                    : `缺件：${(r.evidence?.reasons || []).join("；")}`}
+                </td>
                 <td className={r.writable ? "pass-banner" : "reject-banner"}>
                   {r.writable ? "可落写" : r.gate_decision}
                 </td>
